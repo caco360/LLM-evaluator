@@ -1,0 +1,6 @@
+tasks:
+  - name: fake
+    task: fake_tasks:FAKE
+    prompt: prompt.yaml
+    dataset: cases.json
+    concurrency: 2

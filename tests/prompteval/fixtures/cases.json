@@ -1,0 +1,6 @@
+[
+  {"id": 1, "input": "a", "expected": "a"},
+  {"id": 2, "input": "b", "expected": "b"},
+  {"id": 3, "input": "c", "expected": "c"},
+  {"id": 4, "input": "d", "expected": "d"}
+]

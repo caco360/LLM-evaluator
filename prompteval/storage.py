@@ -54,8 +54,12 @@ class HistoryDB:
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._conn() as conn:
-            conn.executescript(_SCHEMA)
+        conn = self._conn()
+        try:
+            with conn:
+                conn.executescript(_SCHEMA)
+        finally:
+            conn.close()
 
     def _conn(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path)
@@ -75,7 +79,7 @@ class HistoryDB:
                         summary.model,
                         summary.dataset,
                         summary.created_at,
-                        json.dumps(summary.metrics),
+                        json.dumps(summary.metrics, default=str),
                     ),
                 )
                 conn.executemany(
@@ -85,9 +89,9 @@ class HistoryDB:
                             run_id,
                             r.case_id,
                             r.status,
-                            json.dumps(r.output),
-                            json.dumps(r.scores),
-                            r.usage.model_dump_json(),
+                            json.dumps(r.output, default=str),
+                            json.dumps(r.scores, default=str),
+                            json.dumps(r.usage.model_dump(), default=str),
                             r.latency_ms,
                             r.error,
                         )
