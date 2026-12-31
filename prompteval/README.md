@@ -81,5 +81,7 @@ jobs:
 Inputs: `config` (required), `baseline` (default `evals/baseline.json`),
 `python-version` (`3.11`), `requirements` (`requirements.txt`),
 `prompteval-ref` (`v0.1.0`), `update-baseline` (false; commits the baseline
-back when true). The report is uploaded as artifact `prompteval-report`, and on
+back when true; use it only on push-to-main runs, since a pull_request
+checkout is a detached merge ref and cannot be pushed to; skipped when the eval
+exits 2). The report is uploaded as artifact `prompteval-report`, and on
 pull requests one comment is posted or updated.
