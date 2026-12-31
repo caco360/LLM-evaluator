@@ -1,0 +1,91 @@
+name: prompteval
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Path to eval.yaml in the caller repo
+        type: string
+        required: true
+      baseline:
+        type: string
+        default: evals/baseline.json
+      python-version:
+        type: string
+        default: "3.11"
+      requirements:
+        type: string
+        default: requirements.txt
+      prompteval-ref:
+        type: string
+        default: v0.1.0
+      update-baseline:
+        type: boolean
+        default: false
+    secrets:
+      OPENAI_API_KEY:
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Install dependencies and prompteval
+        run: |
+          pip install -r "${{ inputs.requirements }}"
+          pip install "prompteval @ git+https://github.com/caco360/LLM-evaluator@${{ inputs.prompteval-ref }}"
+
+      - name: Run prompteval
+        id: eval
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set +e
+          args=(run --config "${{ inputs.config }}" --baseline "${{ inputs.baseline }}" --out prompteval-out)
+          if [ "${{ inputs.update-baseline }}" = "true" ]; then
+            args+=(--update-baseline)
+          fi
+          prompteval "${args[@]}"
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompteval-report
+          path: prompteval-out/
+          if-no-files-found: ignore
+
+      - name: Comment on PR
+        if: github.event_name == 'pull_request' && hashFiles('prompteval-out/comment.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --edit-last --body-file prompteval-out/comment.md \
+            || gh pr comment "${{ github.event.pull_request.number }}" --body-file prompteval-out/comment.md
+
+      - name: Commit updated baseline
+        if: inputs.update-baseline
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${{ inputs.baseline }}"
+          git diff --cached --quiet || (git commit -m "chore(evals): update baseline" && git push)
+
+      - name: Fail on eval exit code
+        if: steps.eval.outputs.exit_code != '0'
+        run: |
+          echo "prompteval exited with ${{ steps.eval.outputs.exit_code }}"
+          exit ${{ steps.eval.outputs.exit_code }}
