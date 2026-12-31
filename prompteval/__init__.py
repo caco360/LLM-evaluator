@@ -1,6 +1,8 @@
+from .compare import Finding, compare, overall_status
 from .judge import judge_score
 from .prompt import FewShot, PromptConfig, load_prompt
 from .runner import CaseResult, run_task
+from .storage import HistoryDB, load_baseline, save_baseline
 from .summary import BUILTIN_METRICS, RunSummary, summarize
 from .task import Metric, RunOutput, Task, Usage
 
@@ -18,4 +20,10 @@ __all__ = [
     "summarize",
     "BUILTIN_METRICS",
     "judge_score",
+    "Finding",
+    "compare",
+    "overall_status",
+    "HistoryDB",
+    "load_baseline",
+    "save_baseline",
 ]
