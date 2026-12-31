@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prompteval"
+version = "0.1.0"
+description = "Generic LLM-prompt evaluation and regression-comparison toolkit"
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=2",
+    "pydantic>=2",
+    "PyYAML>=6",
+    "Jinja2>=3.1",
+    "python-dotenv>=1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio"]
+
+[project.scripts]
+prompteval = "prompteval.cli:main"
+
+[tool.setuptools]
+packages = ["prompteval"]
+
+[tool.setuptools.package-data]
+prompteval = ["templates/*.j2"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
