@@ -2,3 +2,8 @@
 __pycache__/
 /src/runs/eval.db
 src/runs/reports/latest_run_report.html
+.venv/
+*.egg-info/
+.pytest_cache/
+prompteval-out/
+.prompteval/

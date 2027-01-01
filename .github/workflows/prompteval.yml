@@ -1,0 +1,107 @@
+name: prompteval
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Path to eval.yaml in the caller repo
+        type: string
+        required: true
+      baseline:
+        type: string
+        default: evals/baseline.json
+      python-version:
+        type: string
+        default: "3.11"
+      requirements:
+        type: string
+        default: requirements.txt
+      prompteval-ref:
+        type: string
+        default: v0.1.0
+      update-baseline:
+        type: boolean
+        default: false
+    secrets:
+      OPENAI_API_KEY:
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Install dependencies and prompteval
+        env:
+          REQUIREMENTS: ${{ inputs.requirements }}
+          PROMPTEVAL_REF: ${{ inputs.prompteval-ref }}
+        run: |
+          pip install -r "$REQUIREMENTS"
+          pip install "prompteval @ git+https://github.com/caco360/LLM-evaluator@${PROMPTEVAL_REF}"
+
+      - name: Run prompteval
+        id: eval
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CONFIG: ${{ inputs.config }}
+          BASELINE: ${{ inputs.baseline }}
+          UPDATE_BASELINE: ${{ inputs.update-baseline }}
+        run: |
+          set +e
+          args=(run --config "$CONFIG" --baseline "$BASELINE" --out prompteval-out)
+          if [ "$UPDATE_BASELINE" = "true" ]; then
+            args+=(--update-baseline)
+          fi
+          prompteval "${args[@]}"
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompteval-report
+          path: prompteval-out/
+          if-no-files-found: ignore
+
+      - name: Comment on PR
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('prompteval-out/comment.md') != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR_NUMBER" --edit-last --body-file prompteval-out/comment.md \
+            || gh pr comment "$PR_NUMBER" --body-file prompteval-out/comment.md
+
+      - name: Commit updated baseline
+        if: ${{ !cancelled() && inputs.update-baseline && steps.eval.outputs.exit_code != '2' }}
+        env:
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          if [ ! -f "$BASELINE" ]; then
+            echo "no baseline file at $BASELINE; nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$BASELINE"
+          git diff --cached --quiet || (git commit -m "chore(evals): update baseline" && git push)
+
+      - name: Fail on eval exit code
+        if: ${{ !cancelled() && steps.eval.outputs.exit_code != '0' }}
+        env:
+          EXIT_CODE: ${{ steps.eval.outputs.exit_code }}
+        run: |
+          echo "prompteval exited with $EXIT_CODE"
+          exit "${EXIT_CODE:-1}"
