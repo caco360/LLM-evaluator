@@ -44,7 +44,7 @@ def import_task(spec: str, config_dir: Path) -> Task:
     mod_name, attr = spec.split(":", 1)
     d = str(config_dir)
     if d not in sys.path:
-        sys.path.insert(0, d)
+        sys.path.append(d)  # append: never shadow installed modules
     module = importlib.import_module(mod_name)
     try:
         return getattr(module, attr)

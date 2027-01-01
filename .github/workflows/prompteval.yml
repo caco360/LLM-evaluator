@@ -81,7 +81,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh pr comment "$PR_NUMBER" --edit-last --body-file prompteval-out/comment.md             || gh pr comment "$PR_NUMBER" --body-file prompteval-out/comment.md
+          gh pr comment "$PR_NUMBER" --edit-last --body-file prompteval-out/comment.md \
+            || gh pr comment "$PR_NUMBER" --body-file prompteval-out/comment.md
 
       - name: Commit updated baseline
         if: ${{ !cancelled() && inputs.update-baseline && steps.eval.outputs.exit_code != '2' }}
