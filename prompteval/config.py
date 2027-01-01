@@ -1,4 +1,5 @@
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -49,3 +50,19 @@ def import_task(spec: str, config_dir: Path) -> Task:
         return getattr(module, attr)
     except AttributeError:
         raise ValueError(f"module {mod_name!r} has no attribute {attr!r}") from None
+
+
+def load_dataset(path: Path) -> list[dict]:
+    """Load cases from a JSON list, or from an object with a "cases" list.
+
+    Other top-level keys of the object (metadata) are ignored.
+    """
+    path = Path(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and isinstance(data.get("cases"), list):
+        return data["cases"]
+    if isinstance(data, list):
+        return data
+    raise ValueError(
+        f'{path}: dataset must be a JSON list or an object with a "cases" list'
+    )

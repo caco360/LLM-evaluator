@@ -1,13 +1,12 @@
 import argparse
 import asyncio
-import json
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from .compare import compare, overall_status
-from .config import import_task, load_config
+from .config import import_task, load_config, load_dataset
 from .prompt import load_prompt
 from .report import render_comment, render_html
 from .runner import run_task
@@ -54,7 +53,7 @@ def _run(args) -> int:
         try:
             task = import_task(e.task, cfg.config_dir)
             prompt = load_prompt(e.prompt)
-            cases = json.loads(e.dataset.read_text(encoding="utf-8"))
+            cases = load_dataset(e.dataset)
         except Exception as ex:
             _err(f"task {e.name!r}: setup failed: {type(ex).__name__}: {ex}")
             return 2

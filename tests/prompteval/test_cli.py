@@ -74,3 +74,47 @@ def test_cli_runs_from_other_cwd(proj, tmp_path, monkeypatch):
 def test_cli_unknown_task_filter_exit2(proj, capsys):
     rc = cli.main(["run", "--config", str(proj / "eval.yaml"), "--task", "nope"])
     assert rc == 2
+
+
+def test_load_dataset_bare_list(tmp_path):
+    from prompteval import load_dataset
+    p = tmp_path / "d.json"
+    p.write_text('[{"id": 1}, {"id": 2}]', encoding="utf-8")
+    assert load_dataset(p) == [{"id": 1}, {"id": 2}]
+
+
+def test_load_dataset_cases_wrapper_ignores_other_keys(tmp_path):
+    from prompteval import load_dataset
+    p = tmp_path / "d.json"
+    p.write_text('{"_synthetic": true, "cases": [{"id": 1}]}', encoding="utf-8")
+    assert load_dataset(p) == [{"id": 1}]
+
+
+@pytest.mark.parametrize("body", ['{"items": []}', "42", '{"cases": 5}'])
+def test_load_dataset_bad_shape_raises(tmp_path, body):
+    from prompteval import load_dataset
+    p = tmp_path / "bad.json"
+    p.write_text(body, encoding="utf-8")
+    with pytest.raises(ValueError, match="bad.json"):
+        load_dataset(p)
+
+
+def test_cli_runs_with_wrapped_dataset(proj):
+    import json
+    cases = json.loads((proj / "cases.json").read_text(encoding="utf-8"))
+    (proj / "wrapped.json").write_text(
+        json.dumps({"_synthetic": True, "cases": cases}), encoding="utf-8")
+    _use_dataset(proj, "wrapped.json")
+    rc = cli.main(["run", "--config", str(proj / "eval.yaml"),
+                   "--out", str(proj / "out")])
+    assert rc == 0
+
+
+def test_cli_bad_dataset_shape_exit2_no_traceback(proj, capsys):
+    (proj / "bad.json").write_text('{"items": []}', encoding="utf-8")
+    _use_dataset(proj, "bad.json")
+    rc = cli.main(["run", "--config", str(proj / "eval.yaml"),
+                   "--out", str(proj / "out")])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "bad.json" in err and "Traceback" not in err

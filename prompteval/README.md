@@ -37,12 +37,21 @@ tasks:
   - name: my_task
     task: my_pkg.evals:MY_TASK     # module.path:ATTR, imported with the config dir on sys.path
     prompt: prompts/v1.yaml
-    dataset: evals/cases.json      # JSON list of case dicts
+    dataset: evals/cases.json      # see below
     concurrency: 5                 # optional, default 5
 history_db: .prompteval/history.db # optional
 ```
 
 All paths resolve relative to the eval.yaml file, not the CWD.
+
+A dataset file is JSON in one of two shapes:
+
+- a bare list: `[{"id": 1, ...}, ...]`
+- an object with a `cases` list: `{"_synthetic": true, "cases": [{"id": 1, ...}]}`;
+  every other top-level key is metadata and ignored.
+
+Anything else is rejected with a message naming the file (exit code 2).
+`prompteval.load_dataset(path)` does the same loading from Python.
 
 ## CLI
 
