@@ -118,3 +118,75 @@ def test_cli_bad_dataset_shape_exit2_no_traceback(proj, capsys):
     assert rc == 2
     err = capsys.readouterr().err
     assert "bad.json" in err and "Traceback" not in err
+
+
+class _LoopBoundClient:
+    """Fake AsyncOpenAI: like httpx's pool, binds to the first loop it is used on
+    and fails (as the real client does) if reused on another loop."""
+
+    instances = []
+
+    def __init__(self, *a, **kw):
+        self.loop = None
+        self.calls = 0
+        _LoopBoundClient.instances.append(self)
+        self.responses = self
+
+    async def create(self, **kwargs):
+        import asyncio
+        import types
+        loop = asyncio.get_running_loop()
+        if self.loop is None:
+            self.loop = loop
+        elif self.loop is not loop:
+            raise RuntimeError("Event loop is closed")
+        self.calls += 1
+        return types.SimpleNamespace(
+            output_text='{"score": 4}',
+            usage=types.SimpleNamespace(input_tokens=1, output_tokens=1, total_tokens=2),
+        )
+
+
+JUDGE_TASKS = '''
+from prompteval import Metric, RunOutput, Usage, judge_score
+
+
+class JudgedTask:
+    def __init__(self, name):
+        self.name = name
+        self.metrics = {"judge": Metric(warn=0.5, critical=1.0)}
+
+    async def run(self, prompt, case):
+        return RunOutput(output={"text": case["input"]}, usage=Usage())
+
+    async def score(self, case, output):
+        s, _ = await judge_score("rubric", answer=output["text"])
+        return {"judge": float(s)}
+
+
+ONE = JudgedTask("one")
+TWO = JudgedTask("two")
+'''
+
+
+def test_cli_two_judged_tasks_share_one_event_loop(proj, monkeypatch):
+    import openai
+    import prompteval.judge as judge_mod
+
+    _LoopBoundClient.instances = []
+    monkeypatch.setattr(openai, "AsyncOpenAI", _LoopBoundClient)
+    monkeypatch.setattr(judge_mod, "_client", None, raising=False)
+    (proj / "judged_tasks.py").write_text(JUDGE_TASKS, encoding="utf-8")
+    (proj / "eval.yaml").write_text(
+        "tasks:\n"
+        "  - {name: one, task: 'judged_tasks:ONE', prompt: prompt.yaml, dataset: cases.json}\n"
+        "  - {name: two, task: 'judged_tasks:TWO', prompt: prompt.yaml, dataset: cases.json}\n",
+        encoding="utf-8",
+    )
+    try:
+        rc = cli.main(["run", "--config", str(proj / "eval.yaml"),
+                       "--out", str(proj / "out")])
+    finally:
+        sys.modules.pop("judged_tasks", None)
+    assert rc == 0
+    assert sum(c.calls for c in _LoopBoundClient.instances) == 8

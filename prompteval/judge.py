@@ -1,17 +1,29 @@
+import asyncio
 import json
+import re
 
 from .task import Usage
 
+# (event loop, client). The client's HTTP pool is bound to the loop it first ran
+# on, so a client is only reused within the same running loop.
 _client = None
+
+_FENCE = re.compile(r"^\s*```[A-Za-z]*\s*(.*?)\s*```\s*$", re.DOTALL)
 
 
 def _get_client():
     global _client
-    if _client is None:
+    loop = asyncio.get_running_loop()
+    if _client is None or _client[0] is not loop:
         from openai import AsyncOpenAI
 
-        _client = AsyncOpenAI()
-    return _client
+        _client = (loop, AsyncOpenAI())
+    return _client[1]
+
+
+def _strip_fence(text: str) -> str:
+    m = _FENCE.match(text)
+    return m.group(1) if m else text
 
 
 async def judge_score(
@@ -26,7 +38,7 @@ async def judge_score(
     )
     response = await _get_client().responses.create(model=model, input=prompt)
     try:
-        score = json.loads(response.output_text)["score"]
+        score = json.loads(_strip_fence(response.output_text))["score"]
     except (json.JSONDecodeError, KeyError, TypeError) as e:
         raise ValueError(f"Judge returned invalid JSON: {response.output_text!r}") from e
     if isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 5:

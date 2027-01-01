@@ -49,6 +49,9 @@ def _run(args) -> int:
     summaries, results_by_task, cases_by_task, findings_by_task = {}, {}, {}, {}
     history = HistoryDB(cfg.history_db)
 
+    # Load every task up front, then run them all inside ONE event loop: async
+    # clients (e.g. the judge's) bind their HTTP pool to the loop they first ran on.
+    loaded = []
     for e in entries:
         try:
             task = import_task(e.task, cfg.config_dir)
@@ -57,7 +60,15 @@ def _run(args) -> int:
         except Exception as ex:
             _err(f"task {e.name!r}: setup failed: {type(ex).__name__}: {ex}")
             return 2
-        results = asyncio.run(run_task(task, prompt, cases, e.concurrency))
+        loaded.append((e, task, prompt, cases))
+
+    async def run_all():
+        return [await run_task(task, prompt, cases, e.concurrency)
+                for e, task, prompt, cases in loaded]
+
+    all_results = asyncio.run(run_all())
+
+    for (e, task, prompt, cases), results in zip(loaded, all_results):
         summary = summarize(task, prompt, e.dataset.name, results)
         history.add(summary, results)
         rules = {**BUILTIN_METRICS, **task.metrics}
